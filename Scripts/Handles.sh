@@ -42,3 +42,25 @@ FIX "natmapt" "$NATMAPT_FILE" sed -i "s/network/services/g" "$NATMAPT_FILE"
 #修改mini-diskmanager菜单位置
 MINI_FILE="$PACKAGE_PATH/luci-app-mini-diskmanager/luci-app-mini-diskmanager/root/usr/share/luci/menu.d/luci-app-mini-diskmanager.json"
 FIX "mini-diskmanager" "$MINI_FILE" sed -i "s/services/system/g" "$MINI_FILE"
+
+#给LuCI的IPv6 RA设置页加上ra_dns开关（上游LuCI没有这个选项）
+LUCI_IFACE_FILE="$FEEDS_PATH/luci/modules/luci-mod-network/htdocs/luci-static/resources/view/network/interfaces.js"
+FIX "luci-ra-dns" "$LUCI_IFACE_FILE" python3 - "$LUCI_IFACE_FILE" <<'PYEOF'
+import sys
+path = sys.argv[1]
+src = open(path, encoding='utf-8').read()
+if "'ra_dns'" in src:
+    sys.exit(0)
+anchor = "\t\t\t\t\tso = ss.taboption('ipv6-ra', form.ListValue, 'ra_preference'"
+block = (
+    "\t\t\t\t\tso = ss.taboption('ipv6-ra', form.Flag, 'ra_dns', _('RA 通告 DNS'),\n"
+    "\t\t\t\t\t\t_('在 RA 消息中通告 DNS 服务器（RDNSS）。取消勾选后，客户端不会再通过 RA 拿到 IPv6 DNS。'));\n"
+    "\t\t\t\t\tso.default = so.enabled;\n"
+    "\t\t\t\t\tso.depends('ra', 'server');\n"
+    "\t\t\t\t\tso.depends({ ra: 'hybrid', master: '0' });\n"
+    "\n"
+)
+if anchor not in src:
+    sys.exit(1)
+open(path, 'w', encoding='utf-8').write(src.replace(anchor, block + anchor, 1))
+PYEOF
